@@ -18,14 +18,34 @@ jobs:
       - name: Enable Windows support
         run: flutter config --enable-windows-desktop
 
-      - name: Get dependencies
-        run: flutter pub get
-
-      - name: Build Windows
-        run: flutter build windows --release
+      # 💡 核心修复：自动检测并进入包含 pubspec.yaml 的目录执行命令
+      - name: Get dependencies and Build
+        run: |
+          if (Test-Path "pubspec.yaml") {
+              echo "Found root project"
+              flutter pub get
+              flutter build windows --release
+          } else {
+              # 如果根目录没有，寻找子目录（比如常见的 app 目录）
+              $subDir = Get-ChildItem -Filter "pubspec.yaml" -Recurse | Select-Object -First 1
+              if ($subDir) {
+                  $projectPath = $subDir.DirectoryName
+                  echo "Found project in sub-directory: $projectPath"
+                  cd $projectPath
+                  flutter pub get
+                  flutter build windows --release
+                  echo "BUILD_PATH=$projectPath\build\windows\x64\runner\Release\" >> $env:GITHUB_ENV
+              } else {
+                  Write-Error "Could not find pubspec.yaml anywhere in the repository!"
+                  exit 1
+              }
+          }
 
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
           name: dart_simple_live_windows
-          path: build/windows/x64/runner/Release/
+          # 动态匹配打包产物的路径
+          path: |
+            build/windows/x64/runner/Release/
+            **/build/windows/x64/runner/Release/
